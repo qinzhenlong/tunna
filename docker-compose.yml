@@ -1,0 +1,95 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: tunna-mysql
+    env_file:
+      - .env
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-tunna}
+      MYSQL_USER: ${MYSQL_USER:-tunna}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-tunnapassword}
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./migrations:/docker-entrypoint-initdb.d
+    command: --require-secure-transport=OFF
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  proxy-client:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.client
+    container_name: tunna-client
+    env_file:
+      - .env
+    environment:
+      DB_HOST: ${DB_HOST:-mysql}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_DATABASE: ${DB_DATABASE:-tunna}
+      DB_USERNAME: ${DB_USERNAME:-tunna}
+      DB_PASSWORD: ${DB_PASSWORD:-tunnapassword}
+      DB_TLS_ENABLED: ${DB_TLS_ENABLED:-false}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+      CLIENT_LISTEN_ADDRESS: ${CLIENT_LISTEN_ADDRESS:-0.0.0.0:8080}
+      CLIENT_MAX_CONCURRENT_REQUESTS: ${CLIENT_MAX_CONCURRENT_REQUESTS:-100}
+    ports:
+      - "8080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+
+  proxy-agent:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.agent
+    container_name: tunna-agent
+    env_file:
+      - .env
+    environment:
+      DB_HOST: ${DB_HOST:-mysql}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_DATABASE: ${DB_DATABASE:-tunna}
+      DB_USERNAME: ${DB_USERNAME:-tunna}
+      DB_PASSWORD: ${DB_PASSWORD:-tunnapassword}
+      DB_TLS_ENABLED: ${DB_TLS_ENABLED:-false}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web-ui:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+    container_name: tunna-web-ui
+    env_file:
+      - .env
+    environment:
+      DB_HOST: ${DB_HOST:-mysql}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_DATABASE: ${DB_DATABASE:-tunna}
+      DB_USERNAME: ${DB_USERNAME:-tunna}
+      DB_PASSWORD: ${DB_PASSWORD:-tunnapassword}
+      DB_TLS_ENABLED: ${DB_TLS_ENABLED:-false}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+      PORT: ${PORT:-8081}
+    ports:
+      - "8081:8081"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  mysql_data:
+
